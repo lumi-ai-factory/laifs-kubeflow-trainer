@@ -12,9 +12,9 @@ Executes a user-provided Python script on a remote SLURM cluster:
 Fails fast on missing configuration.
 """
 import os
+import re
 import sys
 from datetime import datetime
-import uuid
 import tempfile
 from pathlib import Path
 
@@ -171,7 +171,7 @@ def download_from_s3(uri: str, dst_path: Path) -> None:
     if dst_path.stat().st_size == 0:
         raise RuntimeError(f"Downloaded file from {uri} is empty.")
 
-def patch_trainjob_annotation(job_id: str):
+def patch_trainjob_annotation(job_id: str, trainjob_name: str):
     import requests
 
     k8s_host = os.environ["KUBERNETES_SERVICE_HOST"]
@@ -179,11 +179,6 @@ def patch_trainjob_annotation(job_id: str):
 
     namespace = open("/var/run/secrets/kubernetes.io/serviceaccount/namespace").read().strip()
     token = open("/var/run/secrets/kubernetes.io/serviceaccount/token").read().strip()
-
-    trainjob_name = os.environ.get("TRAINJOB_NAME")
-    if not trainjob_name:
-        print("WARNING: TRAINJOB_NAME missing, skipping annotation patch")
-        return
 
     url = f"https://{k8s_host}:{k8s_port}/apis/trainer.kubeflow.org/v1alpha1/namespaces/{namespace}/trainjobs/{trainjob_name}"
 
@@ -219,6 +214,10 @@ def patch_trainjob_annotation(job_id: str):
 def main():
 
     # --- Inputs and configuration ---
+
+    trainjob_name = require_env("TRAINJOB_NAME")
+    # Anyone can set the user annotation, so keep only safe characters (no "../" in the path)
+    user = re.sub(r"[^a-z0-9]+", "-", os.environ.get("TRAINJOB_USER", "").lower()).strip("-") or "unknown"
 
     slurm_uri = require_env("SLURM_URI")
     if not slurm_uri.startswith("s3://"):
@@ -298,15 +297,10 @@ def main():
         download_from_s3(slurm_uri, local_slurm)
         print("Download OK.")
 
-        # --- Create folder for logs
+        # --- Create the job's working directory: <remote_path>/kf_output/<user>/<date>/<trainjob>
 
-        now = datetime.now()
-
-        date_dir = now.strftime("%Y-%m-%d")
-        day_path = f"{remote_path}/kf_output/{date_dir}"
-
-        run_id = now.strftime("%H-%M-%S") + "_" + uuid.uuid4().hex[:6]
-        job_dir = f"{day_path}/{run_id}"
+        date_dir = datetime.now().strftime("%Y-%m-%d")
+        job_dir = f"{remote_path}/kf_output/{user}/{date_dir}/{trainjob_name}"
 
         print("Creating remote working directory...")
         try:
@@ -370,7 +364,7 @@ def main():
 
         print(f"Submitted jobid={jobid}")
 
-        patch_trainjob_annotation(jobid)
+        patch_trainjob_annotation(jobid, trainjob_name)
 
         # --- Poll for completion ---
         print("Waiting for job to finish...")

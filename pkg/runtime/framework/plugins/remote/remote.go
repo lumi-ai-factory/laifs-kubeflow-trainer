@@ -41,10 +41,16 @@ const (
 	ScriptKey           = "script.py"
 	SlurmURIAnnotation  = "remote.trainer.kubeflow.org/slurm-uri"
 	ScriptURIAnnotation = "remote.trainer.kubeflow.org/script-uri"
-	// CredentialsAnnotation names the credential Secret, e.g. a user's ("lumi-jane-doe-example-org") or a robot account's.
+	// CredentialsAnnotation names the credential Secret, e.g. a user's ("lumi-jdoe") or a robot account's.
 	CredentialsAnnotation = "remote.trainer.kubeflow.org/credentials"
 	// CredentialsSecretPrefix limits the annotation to credential Secrets, not any Secret in the namespace.
 	CredentialsSecretPrefix = "lumi-"
+	// UserAnnotation names the user who starts the job (their Kubeflow username).
+	// The runner uses it in the job's directory on LUMI.
+	UserAnnotation = "remote.trainer.kubeflow.org/user"
+	// RobotCredentialsSecret is the project's robot account Secret, shared by all users.
+	// Its jobs must name their user, because on LUMI all their files belong to the robot account.
+	RobotCredentialsSecret = "lumi-robot"
 
 	ScriptVolumeName = "remote-script"
 	ScriptMountDir   = "/mnt/remote"
@@ -138,7 +144,8 @@ func credentialsSecret(job *trainer.TrainJob) (string, error) {
 
 // Validate runs in the TrainJob webhook when a job is created. It rejects a remote job whose
 // required annotations are missing or invalid, so TrainerClient().train() fails right away.
-// Build checks the same, but only later in the controller, where the user does not see it.
+// Build checks the credentials and the SLURM script again, but only later in the controller,
+// where the user does not see it.
 func (r *Remote) Validate(_ context.Context, _ *runtime.Info, oldObj, newObj *trainer.TrainJob) (admission.Warnings, field.ErrorList) {
 	// Updates are not checked: the runner adds the job-id annotation to jobs created earlier
 	if oldObj != nil || newObj == nil || newObj.Spec.RuntimeRef.Name != Name {
@@ -148,11 +155,15 @@ func (r *Remote) Validate(_ context.Context, _ *runtime.Info, oldObj, newObj *tr
 	annotations := field.NewPath("metadata", "annotations")
 	var errs field.ErrorList
 
-	if _, err := credentialsSecret(newObj); err != nil {
+	secret, err := credentialsSecret(newObj)
+	if err != nil {
 		errs = append(errs, field.Invalid(annotations.Key(CredentialsAnnotation), newObj.Annotations[CredentialsAnnotation], err.Error()))
 	}
 	if strings.TrimSpace(newObj.Annotations[SlurmURIAnnotation]) == "" {
 		errs = append(errs, field.Required(annotations.Key(SlurmURIAnnotation), "S3 URI of the SLURM script"))
+	}
+	if secret == RobotCredentialsSecret && strings.TrimSpace(newObj.Annotations[UserAnnotation]) == "" {
+		errs = append(errs, field.Required(annotations.Key(UserAnnotation), "the user who starts a job with the robot account"))
 	}
 	return nil, errs
 }
@@ -302,8 +313,9 @@ func (r *Remote) Build(
 					c.Env = upsertEnvVar(c.Env, "SCRIPT_PATH", ScriptFilePath)
 				}
 
-				// WIP
+				// The runner adds the job-id annotation to this TrainJob, and names the job's directory on LUMI after it and its user
 				c.Env = upsertEnvVar(c.Env, "TRAINJOB_NAME", job.Name)
+				c.Env = upsertEnvVar(c.Env, "TRAINJOB_USER", strings.TrimSpace(job.Annotations[UserAnnotation]))
 
 			}
 		}

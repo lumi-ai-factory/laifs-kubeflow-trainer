@@ -78,7 +78,7 @@ spec:
 
 Each job names its credential Secret with the `credentials` annotation, and the plugin adds that Secret from the
 TrainJob's namespace to the runner. The job runs on HPC as the owner of its FirecREST credentials. A credential Secret
-belongs to one user (e.g. `lumi-jane-doe-example-org`) or to a robot account (`lumi-robot`). Only names
+belongs to one user (e.g. `lumi-jdoe`) or to a robot account (`lumi-robot`). Only names
 starting with `lumi-` are accepted. There is no default: without a valid annotation the TrainJob is rejected
 when it is created.
 
@@ -109,6 +109,7 @@ The training script is given either inline as a Python function (Trainer SDK) or
 | `remote.trainer.kubeflow.org/slurm-uri` | S3 URI of the SLURM script (required) |
 | `remote.trainer.kubeflow.org/script-uri` | S3 URI of the training script (optional, overrides the inline function) |
 | `remote.trainer.kubeflow.org/credentials` | Credential Secret, `lumi-...` (required) |
+| `remote.trainer.kubeflow.org/user` | Kubeflow username of the user who starts the job; names the job's directory on HPC (required with `lumi-robot`) |
 | `remote.trainer.kubeflow.org/job-id` | Set by the runner: the SLURM job ID |
 
 ```python
@@ -127,7 +128,8 @@ job_id = client.train(
         Annotations({
             "remote.trainer.kubeflow.org/slurm-uri": "s3://my-bucket/slurm_script.sh",
             "remote.trainer.kubeflow.org/script-uri": "s3://my-bucket/train.py",
-            "remote.trainer.kubeflow.org/credentials": "lumi-jane-doe-example-org",
+            "remote.trainer.kubeflow.org/credentials": "lumi-jdoe",
+            "remote.trainer.kubeflow.org/user": "jdoe",
         })
     ],
 )
@@ -144,16 +146,17 @@ job_id = client.train(
 2. The runner downloads the SLURM script (and the training script, if `script-uri` is given) from S3.
 3. It requests the MLflow token and writes the S3 and MLflow variables to `.env`.
 4. It uploads the scripts and `.env` (readable by its owner only) to
-   `<FIRECREST_REMOTE_PATH>/kf_output/<date>/<time>_<id>/` on HPC.
+   `<FIRECREST_REMOTE_PATH>/kf_output/<user>/<date>/<trainjob>/` on HPC.
 5. It submits the SLURM job, sets the `job-id` annotation and waits for completion.
 6. If the job completed, it prints the job's output; otherwise the TrainJob fails.
 
 ## Failure Behavior
 
 - No retries: if the HPC job fails, the TrainJob fails, and the user must inspect the logs and resubmit.
-- Without the `slurm-uri` annotation, or without a valid `credentials` annotation, the TrainJob webhook rejects the
-  job when it is created, so `TrainerClient().train()` fails with the reason. If the webhook is not in use, the
-  controller does not create the job and reports the reason only as a TrainJob event.
+- Without the `slurm-uri` annotation, without a valid `credentials` annotation, or with `lumi-robot` but without the
+  `user` annotation, the TrainJob webhook rejects the job when it is created, so `TrainerClient().train()` fails with
+  the reason. If the webhook is not in use, the controller does not create a job without `slurm-uri` or valid
+  `credentials` and reports the reason only as a TrainJob event; a job without `user` runs in the directory `unknown`.
 - If the credential Secret does not exist, the runner pod does not start (`CreateContainerConfigError`).
 - Without the MLflow ConfigMap or token, the job runs without MLflow (warning in the runner log).
 

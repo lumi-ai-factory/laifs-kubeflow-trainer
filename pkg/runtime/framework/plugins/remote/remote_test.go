@@ -223,7 +223,7 @@ func TestBuild_IndependentOfJobSetPluginOrder(t *testing.T) {
 					Namespace: metav1.NamespaceDefault,
 					Annotations: map[string]string{
 						SlurmURIAnnotation:    "https://slurm.example",
-						CredentialsAnnotation: "lumi-jane-doe",
+						CredentialsAnnotation: "lumi-jdoe",
 					},
 				},
 				Spec: trainer.TrainJobSpec{
@@ -299,7 +299,7 @@ EOM`,
 				t.Errorf("Unexpected script in ConfigMap (-want,+got):\n%s", diff)
 			}
 			wantEnvFrom := []corev1ac.EnvFromSourceApplyConfiguration{
-				*corev1ac.EnvFromSource().WithSecretRef(corev1ac.SecretEnvSource().WithName("lumi-jane-doe")),
+				*corev1ac.EnvFromSource().WithSecretRef(corev1ac.SecretEnvSource().WithName("lumi-jdoe")),
 			}
 			if diff := cmp.Diff(wantEnvFrom, gotEnvFrom); len(diff) != 0 {
 				t.Errorf("Unexpected envFrom (-want,+got):\n%s", diff)
@@ -315,7 +315,7 @@ func TestCredentialsSecret(t *testing.T) {
 		want        string
 		wantErr     bool
 	}{
-		"user credential set":  {annotations: map[string]string{CredentialsAnnotation: "lumi-jane-doe-example-org"}, want: "lumi-jane-doe-example-org"},
+		"user credential set":  {annotations: map[string]string{CredentialsAnnotation: "lumi-jdoe"}, want: "lumi-jdoe"},
 		"robot credential set": {annotations: map[string]string{CredentialsAnnotation: "lumi-robot"}, want: "lumi-robot"},
 		"surrounding spaces":   {annotations: map[string]string{CredentialsAnnotation: " lumi-robot "}, want: "lumi-robot"},
 		"no annotations":       {annotations: nil, wantErr: true},
@@ -346,10 +346,9 @@ func TestValidate(t *testing.T) {
 
 	credentialsField := "metadata.annotations[" + CredentialsAnnotation + "]"
 	slurmField := "metadata.annotations[" + SlurmURIAnnotation + "]"
-	valid := map[string]string{
-		CredentialsAnnotation: "lumi-robot",
-		SlurmURIAnnotation:    "s3://bucket/slurm_script.sh",
-	}
+	userField := "metadata.annotations[" + UserAnnotation + "]"
+	slurm := "s3://bucket/slurm_script.sh"
+	user := "jdoe"
 
 	cases := map[string]struct {
 		runtime     string
@@ -357,13 +356,16 @@ func TestValidate(t *testing.T) {
 		update      bool
 		wantFields  []string
 	}{
-		"valid job":             {runtime: Name, annotations: valid},
-		"credentials with key":  {runtime: Name, annotations: map[string]string{CredentialsAnnotation: "credentials: lumi-robot", SlurmURIAnnotation: "s3://bucket/slurm_script.sh"}, wantFields: []string{credentialsField}},
-		"credentials missing":   {runtime: Name, annotations: map[string]string{SlurmURIAnnotation: "s3://bucket/slurm_script.sh"}, wantFields: []string{credentialsField}},
-		"slurm-uri missing":     {runtime: Name, annotations: map[string]string{CredentialsAnnotation: "lumi-robot"}, wantFields: []string{slurmField}},
+		"valid job":             {runtime: Name, annotations: map[string]string{CredentialsAnnotation: "lumi-robot", SlurmURIAnnotation: slurm, UserAnnotation: user}},
+		"credentials with key":  {runtime: Name, annotations: map[string]string{CredentialsAnnotation: "credentials: lumi-robot", SlurmURIAnnotation: slurm}, wantFields: []string{credentialsField}},
+		"credentials missing":   {runtime: Name, annotations: map[string]string{SlurmURIAnnotation: slurm}, wantFields: []string{credentialsField}},
+		"slurm-uri missing":     {runtime: Name, annotations: map[string]string{CredentialsAnnotation: "lumi-robot", UserAnnotation: user}, wantFields: []string{slurmField}},
 		"no annotations":        {runtime: Name, annotations: nil, wantFields: []string{credentialsField, slurmField}},
 		"other runtime":         {runtime: "torch-distributed", annotations: nil},
 		"update is not checked": {runtime: Name, annotations: nil, update: true},
+		"robot without user":    {runtime: Name, annotations: map[string]string{CredentialsAnnotation: "lumi-robot", SlurmURIAnnotation: slurm}, wantFields: []string{userField}},
+		"robot with blank user": {runtime: Name, annotations: map[string]string{CredentialsAnnotation: "lumi-robot", SlurmURIAnnotation: slurm, UserAnnotation: " "}, wantFields: []string{userField}},
+		"own secret, no user":   {runtime: Name, annotations: map[string]string{CredentialsAnnotation: "lumi-jdoe", SlurmURIAnnotation: slurm}},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
