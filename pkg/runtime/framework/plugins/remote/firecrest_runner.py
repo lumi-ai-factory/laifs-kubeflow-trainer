@@ -216,8 +216,9 @@ def main():
     # --- Inputs and configuration ---
 
     trainjob_name = require_env("TRAINJOB_NAME")
-    # Anyone can set the user annotation, so keep only safe characters (no "../" in the path)
-    user = re.sub(r"[^a-z0-9]+", "-", os.environ.get("TRAINJOB_USER", "").lower()).strip("-") or "unknown"
+    # Anyone can set the user annotation, so keep only safe characters (no "../" in the path).
+    # Empty if the job names no user.
+    user = re.sub(r"[^a-z0-9]+", "-", os.environ.get("TRAINJOB_USER", "").lower()).strip("-")
 
     slurm_uri = require_env("SLURM_URI")
     if not slurm_uri.startswith("s3://"):
@@ -285,10 +286,10 @@ def main():
         s3_env = collect_s3_env()
         mlflow_env = collect_mlflow_env()
 
-        env_vars = {
-            **s3_env,
-            **mlflow_env,
-}
+        env_vars = {**s3_env, **mlflow_env}
+        if user:
+            # The Kubeflow user, e.g. for MLflow, which otherwise records the HPC account that runs the job
+            env_vars["TRAINJOB_USER"] = user
         lines = [f"export {k}='{v}'" for k, v in env_vars.items()]
         local_env.write_text("\n".join(lines))
 
@@ -300,7 +301,7 @@ def main():
         # --- Create the job's working directory: <remote_path>/kf_output/<user>/<date>/<trainjob>
 
         date_dir = datetime.now().strftime("%Y-%m-%d")
-        job_dir = f"{remote_path}/kf_output/{user}/{date_dir}/{trainjob_name}"
+        job_dir = f"{remote_path}/kf_output/{user or 'unknown'}/{date_dir}/{trainjob_name}"
 
         print("Creating remote working directory...")
         try:

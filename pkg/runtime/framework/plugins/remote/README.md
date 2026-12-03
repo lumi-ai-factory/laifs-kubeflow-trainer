@@ -137,14 +137,15 @@ job_id = client.train(
 
 ### SLURM script
 
-- Run `source .env` to get the S3 and MLflow variables.
+- Run `source .env` to get the S3 and MLflow variables, and `TRAINJOB_USER` if the job names its user
+  (e.g. for MLflow's `mlflow.user` tag, which otherwise shows the HPC account).
 - Write the output to `firecrest-%j.out` and `firecrest-%j.err` (`#SBATCH --output`/`--error`).
 
 ## Execution Flow
 
 1. The plugin modifies the JobSet and the runner pod starts.
 2. The runner downloads the SLURM script (and the training script, if `script-uri` is given) from S3.
-3. It requests the MLflow token and writes the S3 and MLflow variables to `.env`.
+3. It requests the MLflow token and writes the S3 and MLflow variables and the user to `.env`.
 4. It uploads the scripts and `.env` (readable by its owner only) to
    `<FIRECREST_REMOTE_PATH>/kf_output/<user>/<date>/<trainjob>/` on HPC.
 5. It submits the SLURM job, sets the `job-id` annotation and waits for completion.
