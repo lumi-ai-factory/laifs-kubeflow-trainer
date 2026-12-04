@@ -1,6 +1,6 @@
-# Remote Trainer Runtime (HPC via FirecREST)
+# LATU Trainer Runtime (HPC via FirecREST)
 
-A custom Kubeflow Trainer runtime that runs training jobs on an HPC system via FirecREST instead of
+LATU (LUMI AI Training Uplink) is a custom Kubeflow Trainer runtime that runs training jobs on an HPC system via FirecREST instead of
 inside Kubernetes. It is built on a fork of Kubeflow Trainer v2.4.0.
 
 Developed by LUMI AI Factory and used to run training jobs from Kubeflow on LUMI.
@@ -12,7 +12,7 @@ The runtime is designed to be simple:
 
 ## Repository Structure
 
-- `remote.go`: runtime plugin, built into the custom `trainer-controller-manager` image. It modifies the
+- `latu.go`: runtime plugin, built into the custom `trainer-controller-manager` image. It modifies the
   generated JobSet:
   - stores the inline training script in a ConfigMap and mounts it, or passes the S3 script URI
   - passes the annotations and the TrainJob name as environment variables
@@ -31,9 +31,9 @@ The runtime is exposed as a `ClusterTrainingRuntime`, deployed with the Kubeflow
 apiVersion: trainer.kubeflow.org/v1alpha1
 kind: ClusterTrainingRuntime
 metadata:
-  name: remote
+  name: latu
   labels:
-    trainer.kubeflow.org/framework: remote
+    trainer.kubeflow.org/framework: latu
 spec:
   mlPolicy:
     numNodes: 1
@@ -106,11 +106,11 @@ The training script is given either inline as a Python function (Trainer SDK) or
 
 | Annotation | |
 |---|---|
-| `remote.trainer.kubeflow.org/slurm-uri` | S3 URI of the SLURM script (required) |
-| `remote.trainer.kubeflow.org/script-uri` | S3 URI of the training script (optional, overrides the inline function) |
-| `remote.trainer.kubeflow.org/credentials` | Credential Secret, `lumi-...` (required) |
-| `remote.trainer.kubeflow.org/user` | Kubeflow username of the user who starts the job; names the job's directory on HPC (required with `lumi-robot`) |
-| `remote.trainer.kubeflow.org/job-id` | Set by the runner: the SLURM job ID |
+| `latu.trainer.kubeflow.org/slurm-uri` | S3 URI of the SLURM script (required) |
+| `latu.trainer.kubeflow.org/script-uri` | S3 URI of the training script (optional, overrides the inline function) |
+| `latu.trainer.kubeflow.org/credentials` | Credential Secret, `lumi-...` (required) |
+| `latu.trainer.kubeflow.org/user` | Kubeflow username of the user who starts the job; names the job's directory on HPC (required with `lumi-robot`) |
+| `latu.trainer.kubeflow.org/job-id` | Set by the runner: the SLURM job ID |
 
 ```python
 from kubeflow.trainer import CustomTrainer, TrainerClient
@@ -118,7 +118,7 @@ from kubeflow.trainer.options import Annotations
 
 client = TrainerClient()
 job_id = client.train(
-    runtime=client.get_runtime("remote"),
+    runtime=client.get_runtime("latu"),
     trainer=CustomTrainer(
         func=lambda *args, **kwargs: None,  # required by the SDK, ignored when script-uri is given
         num_nodes=1,
@@ -126,10 +126,10 @@ job_id = client.train(
     ),
     options=[
         Annotations({
-            "remote.trainer.kubeflow.org/slurm-uri": "s3://my-bucket/slurm_script.sh",
-            "remote.trainer.kubeflow.org/script-uri": "s3://my-bucket/train.py",
-            "remote.trainer.kubeflow.org/credentials": "lumi-jdoe",
-            "remote.trainer.kubeflow.org/user": "jdoe",
+            "latu.trainer.kubeflow.org/slurm-uri": "s3://my-bucket/slurm_script.sh",
+            "latu.trainer.kubeflow.org/script-uri": "s3://my-bucket/train.py",
+            "latu.trainer.kubeflow.org/credentials": "lumi-jdoe",
+            "latu.trainer.kubeflow.org/user": "jdoe",
         })
     ],
 )

@@ -1,4 +1,4 @@
-// Package remote implements a custom Kubeflow Trainer runtime plugin that
+// Package latu implements LATU (LUMI AI Training Uplink), a custom Kubeflow Trainer runtime plugin that
 // offloads training execution outside Kubernetes (e.g. to an HPC system).
 //
 // The plugin extracts the inline Python script produced by the Trainer SDK,
@@ -15,7 +15,7 @@
 // The credentials annotation names the Secret ("lumi-...") in the TrainJob's namespace
 // whose HPC and S3 credentials the job uses.
 
-package remote
+package latu
 
 import (
 	"context"
@@ -37,38 +37,38 @@ import (
 )
 
 const (
-	Name                = "remote"
+	Name                = "latu"
 	ScriptKey           = "script.py"
-	SlurmURIAnnotation  = "remote.trainer.kubeflow.org/slurm-uri"
-	ScriptURIAnnotation = "remote.trainer.kubeflow.org/script-uri"
+	SlurmURIAnnotation  = "latu.trainer.kubeflow.org/slurm-uri"
+	ScriptURIAnnotation = "latu.trainer.kubeflow.org/script-uri"
 	// CredentialsAnnotation names the credential Secret, e.g. a user's ("lumi-jdoe") or a robot account's.
-	CredentialsAnnotation = "remote.trainer.kubeflow.org/credentials"
+	CredentialsAnnotation = "latu.trainer.kubeflow.org/credentials"
 	// CredentialsSecretPrefix limits the annotation to credential Secrets, not any Secret in the namespace.
 	CredentialsSecretPrefix = "lumi-"
 	// UserAnnotation names the user who starts the job (their Kubeflow username).
 	// The runner uses it in the job's directory on LUMI.
-	UserAnnotation = "remote.trainer.kubeflow.org/user"
+	UserAnnotation = "latu.trainer.kubeflow.org/user"
 	// RobotCredentialsSecret is the project's robot account Secret, shared by all users.
 	// Its jobs must name their user, because on LUMI all their files belong to the robot account.
 	RobotCredentialsSecret = "lumi-robot"
 
-	ScriptVolumeName = "remote-script"
-	ScriptMountDir   = "/mnt/remote"
-	ScriptFilePath   = "/mnt/remote/script.py"
+	ScriptVolumeName = "latu-script"
+	ScriptMountDir   = "/mnt/latu"
+	ScriptFilePath   = "/mnt/latu/script.py"
 )
 
-type Remote struct {
+type Latu struct {
 	client client.Client
 }
 
-var _ framework.ComponentBuilderPlugin = (*Remote)(nil)
-var _ framework.CustomValidationPlugin = (*Remote)(nil)
+var _ framework.ComponentBuilderPlugin = (*Latu)(nil)
+var _ framework.CustomValidationPlugin = (*Latu)(nil)
 
 func New(_ context.Context, c client.Client, _ client.FieldIndexer, _ *configapi.Configuration) (framework.Plugin, error) {
-	return &Remote{client: c}, nil
+	return &Latu{client: c}, nil
 }
 
-func (r *Remote) Name() string {
+func (r *Latu) Name() string {
 	return Name
 }
 
@@ -129,24 +129,24 @@ func upsertEnvVar(env []corev1ac.EnvVarApplyConfiguration, name, value string) [
 func credentialsSecret(job *trainer.TrainJob) (string, error) {
 	name := strings.TrimSpace(job.Annotations[CredentialsAnnotation])
 	if name == "" {
-		return "", fmt.Errorf("remote-runtime: required annotation %q is missing", CredentialsAnnotation)
+		return "", fmt.Errorf("latu-runtime: required annotation %q is missing", CredentialsAnnotation)
 	}
 	if !strings.HasPrefix(name, CredentialsSecretPrefix) {
-		return "", fmt.Errorf("remote-runtime: annotation %q must name a Secret starting with %q, got %q",
+		return "", fmt.Errorf("latu-runtime: annotation %q must name a Secret starting with %q, got %q",
 			CredentialsAnnotation, CredentialsSecretPrefix, name)
 	}
 	if errs := validation.IsDNS1123Label(name); len(errs) > 0 {
-		return "", fmt.Errorf("remote-runtime: annotation %q gives an invalid Secret name %q: %s",
+		return "", fmt.Errorf("latu-runtime: annotation %q gives an invalid Secret name %q: %s",
 			CredentialsAnnotation, name, strings.Join(errs, "; "))
 	}
 	return name, nil
 }
 
-// Validate runs in the TrainJob webhook when a job is created. It rejects a remote job whose
+// Validate runs in the TrainJob webhook when a job is created. It rejects a latu job whose
 // required annotations are missing or invalid, so TrainerClient().train() fails right away.
 // Build checks the credentials and the SLURM script again, but only later in the controller,
 // where the user does not see it.
-func (r *Remote) Validate(_ context.Context, _ *runtime.Info, oldObj, newObj *trainer.TrainJob) (admission.Warnings, field.ErrorList) {
+func (r *Latu) Validate(_ context.Context, _ *runtime.Info, oldObj, newObj *trainer.TrainJob) (admission.Warnings, field.ErrorList) {
 	// Updates are not checked: the runner adds the job-id annotation to jobs created earlier
 	if oldObj != nil || newObj == nil || newObj.Spec.RuntimeRef.Name != Name {
 		return nil, nil
@@ -172,9 +172,9 @@ func (r *Remote) Validate(_ context.Context, _ *runtime.Info, oldObj, newObj *tr
 // outside Kubernetes by these step:
 //  1. extracts the inline Python script produced by the Trainer SDK
 //  2. stores it in a ConfigMap
-//  3. rewrites the trainer container to run the remote FirecREST runner,
+//  3. rewrites the trainer container to run the latu FirecREST runner,
 //     which submits and monitors the job on the HPC system
-func (r *Remote) Build(
+func (r *Latu) Build(
 	ctx context.Context,
 	info *runtime.Info,
 	job *trainer.TrainJob,
@@ -190,7 +190,7 @@ func (r *Remote) Build(
 
 	if len(job.Spec.Trainer.Command) < 3 {
 		return nil, fmt.Errorf(
-			"remote-runtime: expected trainer.command[2] to contain python script, got: %v",
+			"latu-runtime: expected trainer.command[2] to contain python script, got: %v",
 			job.Spec.Trainer.Command,
 		)
 	}
@@ -210,7 +210,7 @@ func (r *Remote) Build(
 	job.Spec.Trainer.Command = []string{"python3", "/runner/firecrest_runner.py"}
 	job.Spec.Trainer.Args = nil
 
-	cmName := fmt.Sprintf("%s-remote-script", job.Name)
+	cmName := fmt.Sprintf("%s-latu-script", job.Name)
 
 	cm := corev1ac.ConfigMap(cmName, job.Namespace).
 		WithData(map[string]string{
@@ -220,7 +220,7 @@ func (r *Remote) Build(
 	// Access the underlying JobSet apply configuration (actual pod template)
 	jobSetSpec, ok := runtime.TemplateSpecApply[jobsetv1alpha2ac.JobSetSpecApplyConfiguration](info)
 	if !ok {
-		// return nil, fmt.Errorf("remote-runtime: expected JobSet template")
+		// return nil, fmt.Errorf("latu-runtime: expected JobSet template")
 		return nil, nil
 	}
 
@@ -262,7 +262,7 @@ func (r *Remote) Build(
 
 			if c.Name != nil && *c.Name == "node" {
 
-				// Force remote runner
+				// Force latu runner
 				c.Command = []string{"python3", "/runner/firecrest_runner.py"}
 				c.Args = nil
 
@@ -286,7 +286,7 @@ func (r *Remote) Build(
 				}
 
 				if slurmURI == "" {
-					return nil, fmt.Errorf("remote-runtime: required annotation %q is missing", SlurmURIAnnotation)
+					return nil, fmt.Errorf("latu-runtime: required annotation %q is missing", SlurmURIAnnotation)
 				}
 				c.Env = upsertEnvVar(c.Env, "SLURM_URI", slurmURI)
 

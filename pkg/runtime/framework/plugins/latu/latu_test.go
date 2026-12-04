@@ -1,4 +1,4 @@
-package remote
+package latu
 
 import (
 	"context"
@@ -23,8 +23,8 @@ import (
 	testingutil "github.com/kubeflow/trainer/v2/pkg/util/testing"
 )
 
-// Helper to create Remote plugin instance
-func getRemotePlugin(t *testing.T) *Remote {
+// Helper to create Latu plugin instance
+func getLatuPlugin(t *testing.T) *Latu {
 	t.Helper()
 
 	plugin, err := New(context.TODO(), nil, nil, nil)
@@ -32,9 +32,9 @@ func getRemotePlugin(t *testing.T) *Remote {
 		t.Fatalf("failed to create plugin: %v", err)
 	}
 
-	r, ok := plugin.(*Remote)
+	r, ok := plugin.(*Latu)
 	if !ok {
-		t.Fatalf("plugin is not *Remote")
+		t.Fatalf("plugin is not *Latu")
 	}
 
 	return r
@@ -42,7 +42,7 @@ func getRemotePlugin(t *testing.T) *Remote {
 
 // Ensures Build does not crash with minimal input.
 func TestBuild_DoesNotCrash(t *testing.T) {
-	r := getRemotePlugin(t)
+	r := getLatuPlugin(t)
 
 	job := &trainer.TrainJob{}
 
@@ -54,7 +54,7 @@ func TestBuild_DoesNotCrash(t *testing.T) {
 
 // Ensures Build skips processing when JobSet is not present.
 func TestBuild_SkipsWhenNoJobSet(t *testing.T) {
-	r := getRemotePlugin(t)
+	r := getLatuPlugin(t)
 
 	// No JobSet information in runtime.Info
 	info := runtime.NewInfo()
@@ -80,9 +80,9 @@ func TestBuild_SkipsWhenNoJobSet(t *testing.T) {
 	}
 }
 
-// Ensures Build ignores jobs with non-remote runtime.
+// Ensures Build ignores jobs with non-latu runtime.
 func TestBuild_IgnoresWhenWrongRuntime(t *testing.T) {
-	r := getRemotePlugin(t)
+	r := getLatuPlugin(t)
 
 	info := runtime.NewInfo(
 		runtime.WithPodSet("node", nil, 1, corev1.PodSpec{}, corev1ac.PodSpec().
@@ -94,7 +94,7 @@ func TestBuild_IgnoresWhenWrongRuntime(t *testing.T) {
 		ObjectMeta: metav1.ObjectMeta{},
 		Spec: trainer.TrainJobSpec{
 			RuntimeRef: trainer.RuntimeRef{
-				Name: "not-remote",
+				Name: "not-latu",
 			},
 			Trainer: &trainer.Trainer{
 				Command: []string{"bash", "-c", "print('hello')"},
@@ -105,7 +105,7 @@ func TestBuild_IgnoresWhenWrongRuntime(t *testing.T) {
 	_, err := r.Build(context.TODO(), info, job)
 
 	if err != nil {
-		t.Fatalf("expected no error when runtime is not remote, got: %v", err)
+		t.Fatalf("expected no error when runtime is not latu, got: %v", err)
 	}
 }
 
@@ -150,7 +150,7 @@ func TestExtractPythonFromHeredoc_NoMarkers(t *testing.T) {
 // Ensures Build path executes without panic when SLURM_URI is missing.
 // Depending on internal logic, Build may skip instead of returning error.
 func TestBuild_MissingSlurmURI_DoesNotPanic(t *testing.T) {
-	r := getRemotePlugin(t)
+	r := getLatuPlugin(t)
 
 	info := runtime.NewInfo(
 		runtime.WithPodSet("node", nil, 1, corev1.PodSpec{}, corev1ac.PodSpec().
@@ -186,15 +186,15 @@ EOM`,
 	}
 }
 
-// Ensures the trainer container runs the remote runner whether the remote plugin
+// Ensures the trainer container runs the latu runner whether the latu plugin
 // runs before or after the JobSet plugin. The framework does not guarantee the
 // order of ComponentBuilder plugins.
 func TestBuild_IndependentOfJobSetPluginOrder(t *testing.T) {
 	cases := map[string]struct {
-		remoteFirst bool
+		latuFirst bool
 	}{
-		"remote plugin runs before the JobSet plugin": {remoteFirst: true},
-		"remote plugin runs after the JobSet plugin":  {remoteFirst: false},
+		"latu plugin runs before the JobSet plugin": {latuFirst: true},
+		"latu plugin runs after the JobSet plugin":  {latuFirst: false},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -249,9 +249,9 @@ EOM`,
 			}
 			plugins := []framework.ComponentBuilderPlugin{
 				jobSetPlugin.(framework.ComponentBuilderPlugin),
-				getRemotePlugin(t),
+				getLatuPlugin(t),
 			}
-			if tc.remoteFirst {
+			if tc.latuFirst {
 				slices.Reverse(plugins)
 			}
 
@@ -339,10 +339,10 @@ func TestCredentialsSecret(t *testing.T) {
 	}
 }
 
-// Ensures the webhook rejects a new remote job with missing or invalid annotations,
+// Ensures the webhook rejects a new latu job with missing or invalid annotations,
 // so the user gets the error from TrainerClient().train() right away.
 func TestValidate(t *testing.T) {
-	r := getRemotePlugin(t)
+	r := getLatuPlugin(t)
 
 	credentialsField := "metadata.annotations[" + CredentialsAnnotation + "]"
 	slurmField := "metadata.annotations[" + SlurmURIAnnotation + "]"

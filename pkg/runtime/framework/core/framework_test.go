@@ -60,9 +60,9 @@ import (
 	"github.com/kubeflow/trainer/v2/pkg/runtime/framework/plugins/jax"
 	"github.com/kubeflow/trainer/v2/pkg/runtime/framework/plugins/jobset"
 	jobsetplgconsts "github.com/kubeflow/trainer/v2/pkg/runtime/framework/plugins/jobset/constants"
+	"github.com/kubeflow/trainer/v2/pkg/runtime/framework/plugins/latu"
 	"github.com/kubeflow/trainer/v2/pkg/runtime/framework/plugins/mpi"
 	"github.com/kubeflow/trainer/v2/pkg/runtime/framework/plugins/plainml"
-	"github.com/kubeflow/trainer/v2/pkg/runtime/framework/plugins/remote"
 	"github.com/kubeflow/trainer/v2/pkg/runtime/framework/plugins/torch"
 	"github.com/kubeflow/trainer/v2/pkg/runtime/framework/plugins/volcano"
 	"github.com/kubeflow/trainer/v2/pkg/runtime/framework/plugins/xgboost"
@@ -96,7 +96,7 @@ func TestNew(t *testing.T) {
 					jobset.Name:       &jobset.JobSet{},
 					jax.Name:          &jax.Jax{},
 					xgboost.Name:      &xgboost.XGBoost{},
-					remote.Name:       &remote.Remote{},
+					latu.Name:         &latu.Latu{},
 				},
 				enforceMLPlugins: []framework.EnforceMLPolicyPlugin{
 					&flux.Flux{},
@@ -118,7 +118,7 @@ func TestNew(t *testing.T) {
 					&volcano.Volcano{},
 					&jax.Jax{},
 					&xgboost.XGBoost{},
-					&remote.Remote{},
+					&latu.Latu{},
 				},
 				watchExtensionPlugins: []framework.WatchExtensionPlugin{
 					&flux.Flux{},
@@ -136,7 +136,7 @@ func TestNew(t *testing.T) {
 					&volcano.Volcano{},
 					&jobset.JobSet{},
 					&mpi.MPI{},
-					&remote.Remote{},
+					&latu.Latu{},
 				},
 				componentDeleterPlugins: []framework.ComponentDeleterPlugin{
 					&volcano.Volcano{},
@@ -161,7 +161,7 @@ func TestNew(t *testing.T) {
 	}
 	cmpOpts := []cmp.Option{
 		cmp.AllowUnexported(Framework{}),
-		cmpopts.IgnoreUnexported(coscheduling.CoScheduling{}, flux.Flux{}, volcano.Volcano{}, mpi.MPI{}, plainml.PlainML{}, torch.Torch{}, jobset.JobSet{}, xgboost.XGBoost{}, remote.Remote{}),
+		cmpopts.IgnoreUnexported(coscheduling.CoScheduling{}, flux.Flux{}, volcano.Volcano{}, mpi.MPI{}, plainml.PlainML{}, torch.Torch{}, jobset.JobSet{}, xgboost.XGBoost{}, latu.Latu{}),
 		cmpopts.IgnoreFields(flux.Flux{}, "client", "scheme"),
 		cmpopts.IgnoreFields(coscheduling.CoScheduling{}, "client"),
 		cmpopts.IgnoreFields(volcano.Volcano{}, "client"),

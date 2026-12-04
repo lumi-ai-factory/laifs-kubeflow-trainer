@@ -28,9 +28,9 @@ import (
 	"github.com/kubeflow/trainer/v2/pkg/runtime/framework/plugins/flux"
 	"github.com/kubeflow/trainer/v2/pkg/runtime/framework/plugins/jax"
 	"github.com/kubeflow/trainer/v2/pkg/runtime/framework/plugins/jobset"
+	"github.com/kubeflow/trainer/v2/pkg/runtime/framework/plugins/latu" // new latu plugin
 	"github.com/kubeflow/trainer/v2/pkg/runtime/framework/plugins/mpi"
 	"github.com/kubeflow/trainer/v2/pkg/runtime/framework/plugins/plainml"
-	"github.com/kubeflow/trainer/v2/pkg/runtime/framework/plugins/remote" // new remote plugin
 	"github.com/kubeflow/trainer/v2/pkg/runtime/framework/plugins/torch"
 	"github.com/kubeflow/trainer/v2/pkg/runtime/framework/plugins/trainjobstatus"
 	"github.com/kubeflow/trainer/v2/pkg/runtime/framework/plugins/volcano"
@@ -49,7 +49,7 @@ func NewRegistry() Registry {
 		plainml.Name:      plainml.New,
 		torch.Name:        torch.New,
 		jobset.Name:       jobset.New,
-		remote.Name:       remote.New, // new remote plugin
+		latu.Name:         latu.New, // new latu plugin
 		jax.Name:          jax.New,
 		xgboost.Name:      xgboost.New,
 	}

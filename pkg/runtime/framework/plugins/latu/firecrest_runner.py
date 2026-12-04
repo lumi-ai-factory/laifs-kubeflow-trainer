@@ -190,7 +190,7 @@ def patch_trainjob_annotation(job_id: str, trainjob_name: str):
     payload = {
         "metadata": {
             "annotations": {
-                "remote.trainer.kubeflow.org/job-id": str(job_id)
+                "latu.trainer.kubeflow.org/job-id": str(job_id)
             }
         }
     }
